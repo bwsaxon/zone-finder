@@ -108,3 +108,14 @@ td.code{text-align:right}
 @media (prefers-reduced-motion:no-preference){.result.fresh{animation:in .28s ease-out}@keyframes in{from{opacity:.3;transform:translateY(6px)}to{opacity:1;transform:none}}}
 .credit{margin:16px 2px 0;color:var(--ink-soft);font-size:.8rem}
 .credit a{color:inherit}
+.vt{margin:12px 16px 4px}
+.zpick{padding:4px 16px 12px}
+.zpick label{display:block;color:var(--ink-soft);font-size:.92rem;margin-bottom:6px}
+.zpick select{width:100%;font:inherit;padding:10px;border:1.5px solid var(--ink);border-radius:6px;background:var(--card);color:var(--ink)}
+.zpick select:focus-visible{outline:3px solid var(--signal);outline-offset:2px}
+.zpick p{margin:8px 0 0;color:var(--ink-soft);font-size:.88rem}
+#h22 .coords dd{overflow-wrap:anywhere}
+.ut{display:flex;gap:6px;margin:8px 16px 4px}
+.ut button{flex:1;border:1.5px solid var(--line);background:transparent;color:var(--ink);padding:7px 4px;font-size:.88rem;font-weight:600}
+.ut button[aria-pressed="true"]{border-color:var(--ink);background:var(--paper)}
+.disclaimer{font-size:.8rem}

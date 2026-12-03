@@ -22,7 +22,8 @@
   <p>Zone Finder helps surveyors and other field professionals identify the State Plane coordinate zone, EPSG codes, and geoid heights for a location. This policy explains what information the app does and does not handle.</p>
 
   <h2>Location</h2>
-  <p>When you tap “Use my location,” the app uses your device’s location <strong>on the device only</strong> to determine your coordinate zone and geoid height. Your location is never collected, stored, or transmitted to us or to any third party by the app, and it is not tracked in the background.</p>
+  <p>When you tap “Use my location,” the app uses your device’s location <strong>on the device only</strong> to determine your coordinate zone and geoid height in the current (NAD83 + NAVD88) system. Your location is never collected or stored by us, and it is not tracked in the background.</p>
+  <p>One exception: if you switch to the modernized (NATRF2022 + NAPGD2022) beta mode, the app asks the National Geodetic Survey’s public SPCS2022 map service (hosted on ArcGIS Online) which SPCS2022 zones contain your point, which sends the point’s coordinates to that service. If you are offline, the app falls back to zone data built into the app and nothing is sent.</p>
 
   <h2>Search</h2>
   <p>If you search by address or place name, your search text is sent to the OpenStreetMap Nominatim geocoding service to convert it into coordinates. That service is operated by the OpenStreetMap Foundation and is subject to its own privacy policy. Coordinates you type directly (latitude, longitude) are processed entirely on your device.</p>

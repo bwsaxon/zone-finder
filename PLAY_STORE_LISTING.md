@@ -24,7 +24,7 @@ Tap “Use my location” and Zone Finder shows you:
 
 No signal? No problem. The zone boundaries and geoid grids are built into the app, so GPS lookups work in the field without a connection. You can also search by address or city, or type coordinates directly.
 
-Built by a surveyor, for surveyors — no accounts, no ads, no tracking. Your location is processed on your phone and never sent anywhere.
+Built by a surveyor, for surveyors — no accounts, no ads, no tracking. Your location is processed on your phone; the only exception is the modernized SPCS2022 lookup, which sends your point to NGS's public map service to identify the zone.
 
 ## Assets status
 
@@ -34,7 +34,7 @@ Built by a surveyor, for surveyors — no accounts, no ads, no tracking. Your lo
 
 ## Play Console declarations (prepared answers)
 
-- **Data safety:** No data collected, no data shared. Location is processed on-device (approximate and precise) for app functionality only. Address searches are sent to OpenStreetMap Nominatim for geocoding.
+- **Data safety:** No data collected by the developer, no data sold. Location is processed on-device for app functionality. Address searches are sent to OpenStreetMap Nominatim for geocoding, and the modernized (SPCS2022) lookup sends the point's coordinates to NGS's ArcGIS Online service to identify the zone.
 - **Privacy policy:** https://bwsaxon.github.io/zone-finder/privacy.html
 - **Content rating:** Utility app, no objectionable content — expect "Everyone."
 - **Target audience:** 18+ (professional tool; avoids children's-policy requirements).

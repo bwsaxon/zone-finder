@@ -2,9 +2,9 @@
   const status0 = document.getElementById('status');
   status0.textContent = 'Loading zone and geoid data…';
   const load = f => fetch(f).then(r => { if(!r.ok) throw new Error(f); return r.json(); });
-  let ZONES, GEOIDS, G22;
+  let ZONES, GEOIDS, G22, S22;
   try{
-    [ZONES, GEOIDS, G22] = await Promise.all([load('data/zones.json'), load('data/geoid18.json'), load('data/geoid2022.json')]);
+    [ZONES, GEOIDS, G22, S22] = await Promise.all([load('data/zones.json'), load('data/geoid18.json'), load('data/geoid2022.json'), load('data/spcs2022.json')]);
   }catch(e){ status0.textContent = 'Couldn’t load the app data. Check your connection and reload.'; status0.classList.add('err'); return; }
   status0.textContent = '';
   ZONES.forEach(z => { z.bbox = bboxOf(z.geom); });
@@ -94,8 +94,6 @@
     $('empty').hidden=true; const res=$('result'); res.hidden=false;
     res.classList.remove('fresh'); void res.offsetWidth; res.classList.add('fresh');
     $('place').textContent = label;
-    $('zname').textContent = z.name;
-    $('zsub').textContent = 'FIPS zone ' + String(z.fips).padStart(4,'0');
 
     const w=$('warn'); let msg='';
     if(!r.inside) msg = 'This point falls just outside the generalized zone outline (about '+fmt(r.offKm,1)+' km), likely at a coastline or border. Nearest zone shown.';
@@ -114,28 +112,203 @@
       td.appendChild(b); tr.append(th,td); tb.appendChild(tr);
     });
 
+    lastR={z,lon,lat,inside:r.inside};
+    hEllSet(hM); // relabel the height box for this mode
+    renderMode();
+  }
+
+  // ---------- units ----------
+  const UNIT={sft:{f:1200/3937,s:'sft',name:'US survey ft'}, ift:{f:0.3048,s:'ift',name:'Intl ft'}, m:{f:1,s:'m',name:'Meters'}};
+  const UORDER={navd:['sft','m','ift'], napgd:['m','sft','ift']};
+  let units={navd:'sft',napgd:'ift'};
+  try{ const u=JSON.parse(localStorage.getItem('units')||'{}'); if(UNIT[u.navd]) units.navd=u.navd; if(UNIT[u.napgd]) units.napgd=u.napgd; }catch(_){}
+  const cu=()=>UNIT[units[vmode]];
+  const dist=(m,dp)=>{ const u=cu(); return fmt(m/u.f, dp==null ? (u.s==='m'?3:2) : dp)+' '+u.s; };
+  let hM=NaN; // ellipsoid height, always kept in meters
+  function hEllSet(v){ hM=v; const u=cu(); $('hEll').value = isFinite(v) ? (v/u.f).toFixed(3) : '';
+    $('hEllLabel').textContent='Ellipsoid height, '+(vmode==='napgd'?'ITRF2020':'NAD83(2011)')+' ('+u.s+')'; }
+  function renderUnits(){
+    const box=$('ut'); box.textContent='';
+    UORDER[vmode].forEach(k=>{ const b=document.createElement('button'); b.type='button'; b.textContent=UNIT[k].name;
+      b.setAttribute('aria-pressed', String(units[vmode]===k));
+      b.addEventListener('click',()=>{ units[vmode]=k; try{ localStorage.setItem('units',JSON.stringify(units)); }catch(_){}
+        hEllSet(hM); if(lastR) renderMode(); else renderUnits(); });
+      box.appendChild(b); });
+  }
+  function renderCoords83(){
+    const {z,lon,lat,inside}=lastR;
     const dl=$('coords'); dl.textContent='';
     const add=(k,v)=>{const dt=document.createElement('dt');dt.textContent=k;const dd=document.createElement('dd');dd.textContent=v;dl.append(dt,dd);};
     add('Latitude', fmt(lat,6)+'°'); add('Longitude', fmt(lon,6)+'°');
-    const pk = z.proj.ftUS ? 'ftUS' : z.proj.ft ? 'ft' : 'm';
-    if(window.proj4 && z.proj[pk] && r.inside){
+    if(window.proj4 && z.proj.m && inside){
       try{
-        const def = z.proj[pk].replace('+type=crs','');
-        const [e,n] = proj4('+proj=longlat +datum=NAD83 +no_defs', def, [lon,lat]);
-        const u = pk==='m' ? ' m' : pk==='ftUS' ? ' sft' : ' ift';
-        add('Northing', fmt(n,2)+u); add('Easting', fmt(e,2)+u);
+        const [e,n] = proj4('+proj=longlat +datum=NAD83 +no_defs', z.proj.m.replace('+type=crs',''), [lon,lat]);
+        add('Northing', dist(n)); add('Easting', dist(e));
+        const legal = z.proj.ftUS ? 'sft' : z.proj.ft ? 'ift' : 'm';
+        if(legal!==cu().s && legal!=='m') add('Zone’s official unit', legal==='sft'?'US survey feet':'international feet');
       }catch(_){}
     }
-    renderVertical(z,lon,lat);
-    $('note').textContent = 'Zone outlines are generalized, and grid coordinates and heights come straight from the phone (WGS 84 treated as NAD83), so they are good to a few meters at best. The geoid grids are thinned from the NGS models and match them to a few centimeters. GEOID2022 here is the static beta model without its small time-dependent part, and NAPGD2022 elevations are shown in international feet, the unit of the modernized system. Not for setting control.';
-    drawMap(z,lon,lat);
   }
 
-  let vmode='navd'; try{ if(localStorage.getItem('vmode')==='napgd') vmode='napgd'; }catch(_){}
-  let lastV=null;
-  function renderVertical(z,lon,lat){
-    lastV=[z,lon,lat];
+  const NOTE83 = 'Zone outlines are generalized, and grid coordinates and heights come straight from the phone (WGS 84 treated as NAD83), so they are good to a few meters at best. The geoid grids are thinned from the NGS models and match them to a few centimeters. Not for setting control.';
+  const NOTE22 = 'NATRF2022, SPCS2022 and NAPGD2022 are NGS beta products and not yet official. The phone position is treated as NATRF2022 (it differs by roughly 0.1 to 0.2 m from plate motion since 2020), so grid coordinates are good to a few meters at best. Zone selection uses NGS’s online SPCS2022 zone map, which needs a connection; offline, pick your zone from the list. GEOID2022 here is the static beta model without its small time-dependent part. Not for setting control.';
+  let lastR=null;
+  function renderMode(){
+    const {z,lon,lat}=lastR, modern = vmode==='napgd';
     document.querySelectorAll('.vt button').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.mode===vmode)));
+    $('h83').hidden=modern; $('h22').hidden=!modern;
+    renderUnits(); hEllSet(hM);
+    if(!modern) renderCoords83();
+    if(modern) renderH22(z,lon,lat);
+    else {
+      $('zname').textContent = z.name;
+      $('zsub').textContent = 'SPCS 83, FIPS zone ' + String(z.fips).padStart(4,'0');
+      drawMap(z,lon,lat);
+    }
+    renderVertical(z,lon,lat);
+    $('note').textContent = modern ? NOTE22 : NOTE83;
+  }
+
+  // ---------- SPCS2022 ----------
+  const A=6378137, RF=298.257222101, F=1/RF, E2=F*(2-F);
+  const GEO22='+proj=longlat +a=6378137 +rf=298.257222101 +no_defs';
+  const IFT=0.3048;
+  function def22(q){
+    const e='+a=6378137 +rf=298.257222101 +units=m +no_defs';
+    if(q.p==='LC1') return '+proj=lcc +lat_1='+q.lat+' +lat_0='+q.lat+' +lon_0='+q.lon+' +k_0='+q.k+' +x_0='+q.fe+' +y_0='+q.fn+' '+e;
+    if(q.p==='TM') return '+proj=tmerc +lat_0='+q.lat+' +lon_0='+q.lon+' +k_0='+q.k+' +x_0='+q.fe+' +y_0='+q.fn+' '+e;
+    // Hotine Oblique Mercator, centered and rectified (grid north = geodetic north at the center origin)
+    return '+proj=omerc +lat_0='+q.lat+' +lonc='+q.lon+' +alpha='+q.az+' +gamma='+q.az+' +k_0='+q.k+' +x_0='+q.fe+' +y_0='+q.fn+' '+e;
+  }
+  const PNAME={LC1:'Lambert Conformal Conic (1 parallel)',TM:'Transverse Mercator',OMC:'Oblique Mercator (centered)'};
+  const TNAME={S:'Statewide',C:'Multizone, complete coverage',P:'Multizone, partial coverage',U:'Special use'};
+  let picks={}; try{ picks=JSON.parse(localStorage.getItem('pick22')||'{}'); }catch(_){}
+  function dmsStr(deg){
+    const s=deg<0?'−':'+', a=Math.abs(deg)*3600, d=Math.floor(a/3600), m=Math.floor((a-d*3600)/60), sec=a-d*3600-m*60;
+    return s+d+'° '+String(m).padStart(2,'0')+'′ '+sec.toFixed(2).padStart(5,'0')+'″';
+  }
+  function zonesForState(st){
+    const order={S:0,C:1,P:2,U:3};
+    return S22.zones.filter(q => (q.c>=10000 && Math.floor(q.c/10000)===st) || (q.sts && q.sts.includes(st)))
+      .sort((a,b)=>order[a.t]-order[b.t] || a.n.localeCompare(b.n));
+  }
+  // ---- live zone lookup from NGS's public SPCS2022 zone layers (ArcGIS Online) ----
+  const SVC='https://services2.arcgis.com/C8EMgrsFcRFL6LrL/arcgis/rest/services/';
+  const LAYERS=[['S','Alpha_SPCS2022_Statewide_Zones_Feature_Layer_View'],['C','Alpha_SPCS2022_Multizone_Complete_Zones_Feature_Layer_View'],
+                ['P','Alpha_SPCS2022_Multizone_Partial_Zones_Feature_Layer_View'],['U','Alpha_SPCS2022_Special_Use_Zones_Feature_Layer_View']];
+  const FIELDS='ZoneCode,AbrvFull,NameFull,ProjAbrv,Lat0_deg,Lon0_W_deg,ProjScale,SkewAz_deg,FalseN_m,FalseE_m,Ref_frame';
+  const hitCache=new Map();
+  function ptKey(lon,lat){ return lon.toFixed(5)+','+lat.toFixed(5); }
+  async function queryLayer(svc,lon,lat){
+    const p=new URLSearchParams({geometry:lon+','+lat,geometryType:'esriGeometryPoint',inSR:'4326',spatialRel:'esriSpatialRelIntersects',
+      outFields:FIELDS,returnGeometry:'false',f:'json'});
+    const ctl=new AbortController(); const tm=setTimeout(()=>ctl.abort(),9000);
+    try{
+      const r=await fetch(SVC+svc+'/FeatureServer/0/query?'+p.toString(),{signal:ctl.signal});
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      const j=await r.json(); if(j.error) throw new Error(j.error.message||'query error');
+      return (j.features||[]).map(f=>f.attributes);
+    } finally { clearTimeout(tm); }
+  }
+  function zoneFromAttrs(a,t){
+    // zone missing from the bundled table: build it from the layer's own parameters
+    const c=parseInt(a.ZoneCode,10);
+    const known=S22.zones.find(x=>x.c===c); if(known) return known;
+    const p=String(a.ProjAbrv||'').toUpperCase().startsWith('TM')?'TM':String(a.ProjAbrv||'').toUpperCase().startsWith('LC')?'LC1':'OMC';
+    const lonW=a.Lon0_W_deg; const lon = lonW>0 ? -lonW : lonW;
+    return {c,a:a.AbrvFull,n:a.NameFull,t,p,lat:a.Lat0_deg,lon,k:a.ProjScale,az:a.SkewAz_deg,fn:a.FalseN_m,fe:a.FalseE_m,fr:a.Ref_frame||'NATRF2022',live:true};
+  }
+  function lookup22(lon,lat){
+    const key=ptKey(lon,lat);
+    if(hitCache.has(key)) return;
+    hitCache.set(key,{state:'pending'});
+    Promise.allSettled(LAYERS.map(([t,svc])=>queryLayer(svc,lon,lat).then(rows=>rows.map(a=>zoneFromAttrs(a,t)))))
+      .then(res=>{
+        const ok=res.filter(x=>x.status==='fulfilled');
+        if(!ok.length){ hitCache.set(key,{state:'failed'}); }
+        else hitCache.set(key,{state:'done',zones:ok.flatMap(x=>x.value),partial:ok.length<res.length});
+        if(lastR && ptKey(lastR.lon,lastR.lat)===key && vmode==='napgd') renderH22(lastR.z,lastR.lon,lastR.lat);
+      });
+  }
+
+  function renderH22(z,lon,lat){
+    const info=S22.map83[z.zone]; const st=info.st;
+    const list=zonesForState(st);
+    const sw=list.find(q=>q.t==='S');
+    const stateName = sw ? sw.n : z.name;
+    lookup22(lon,lat);
+    const L=hitCache.get(ptKey(lon,lat))||{state:'pending'};
+    const hits = L.state==='done' ? L.zones : null;
+    const hitCodes = hits ? hits.map(h=>h.c) : [];
+    hits && hits.forEach(h=>{ if(!list.some(x=>x.c===h.c)) list.push(h); });
+    const savedOk = picks[st] && list.some(q=>q.c===picks[st]) && (!hits || hitCodes.includes(picks[st]));
+    const pickHit = t => hits && (hits.find(h=>h.t===t)||{}).c;
+    let code, how;
+    if(lastR.manual && list.some(q=>q.c===lastR.manual)){ code=lastR.manual; how='manual'; }
+    else if(savedOk){ code=picks[st]; how='saved'; }
+    else if(hits && hits.length){ code=pickHit('C')||pickHit('S')||hits[0].c; how='live'; }
+    else if(info.m){ code=info.m; how='match'; }
+    else { code=sw && sw.c; how='statewide'; }
+    const q = list.find(x=>x.c===code);
+    // zone picker: zones at this spot first, then everything else in the state
+    const sel=$('z22'); sel.textContent='';
+    const addGroup=(label,items)=>{ if(!items.length) return;
+      const g=document.createElement('optgroup'); g.label=label;
+      items.forEach(x=>{ const o=document.createElement('option'); o.value=x.c; o.textContent=x.n+' ('+x.a+')'; if(x.c===code) o.selected=true; g.appendChild(o); });
+      sel.appendChild(g); };
+    if(hits && hits.length) addGroup('Zones at this location', hits.slice().sort((a,b)=>'SCPU'.indexOf(a.t)-'SCPU'.indexOf(b.t)));
+    ['S','C','P','U'].forEach(t=>addGroup(TNAME[t], list.filter(x=>x.t===t && !hitCodes.includes(x.c))));
+    let msg;
+    const atSpot = hits && hits.length ? ' Zones covering this spot: '+hits.slice().sort((a,b)=>'SCPU'.indexOf(a.t)-'SCPU'.indexOf(b.t)).map(h=>h.a+' ('+TNAME[h.t].toLowerCase()+')').join(', ')+'.' : '';
+    if(how==='manual') msg='Your choice.'+(hits && !hitCodes.includes(code) ? ' Note: NGS’s zone map doesn’t place this point in that zone.' : '')+atSpot;
+    else if(how==='saved') msg='Your saved zone for '+stateName+'.'+atSpot;
+    else if(how==='live') msg='Picked from NGS’s SPCS2022 zone map.'+atSpot;
+    else {
+      const pre = L.state==='pending' ? 'Checking NGS’s zone map… ' : L.state==='failed' ? 'Couldn’t reach NGS’s zone map (no signal?). ' : '';
+      const others=list.length-1;
+      if(how==='match') msg=pre+'This SPCS2022 zone keeps the layout of the SPCS 83 '+z.name+' zone. Confirm its extents before relying on it.';
+      else if(others===0) msg=pre+stateName+' has a single SPCS2022 zone.';
+      else msg=pre+'Showing the statewide zone. '+others+' other SPCS2022 zone'+(others===1?'':'s')+' cover parts of '+stateName+'; pick yours from the list.';
+    }
+    if(L.state==='done' && L.partial) msg+=' (Some zone layers didn’t respond.)';
+    $('z22info').textContent=msg;
+    $('zname').textContent = q.n;
+    $('zsub').textContent = 'SPCS2022 zone '+String(q.c).padStart(6,'0')+', '+q.a+', '+q.fr;
+    const stZones=ZONES.filter(o=>S22.map83[o.zone] && S22.map83[o.zone].st===st);
+    drawMap(code===info.m ? z : (stZones.length?stZones:z), lon, lat);
+    // coordinates and factors
+    const dl=$('coords22'); dl.textContent='';
+    const add=(k,v)=>{const dt=document.createElement('dt');dt.textContent=k;const dd=document.createElement('dd');dd.textContent=v;dl.append(dt,dd);};
+    add('Projection', PNAME[q.p]);
+    try{
+      const def=def22(q), P=ll=>proj4(GEO22,def,ll);
+      const [e,n]=P([lon,lat]);
+      add('Northing', dist(n)); add('Easting', dist(e));
+      const d=1e-4, s=Math.sin(lat*Math.PI/180), w=1-E2*s*s;
+      const M=A*(1-E2)/Math.pow(w,1.5);
+      const [e1,n1]=P([lon,lat-d]), [e2,n2]=P([lon,lat+d]);
+      const ds=M*2*d*Math.PI/180;
+      const k=Math.hypot(e2-e1,n2-n1)/ds;
+      const conv=-Math.atan2(e2-e1,n2-n1)*180/Math.PI;
+      add('Convergence', dmsStr(conv));
+      add('Point scale factor (k)', k.toFixed(8));
+      const h=hM;
+      if(isFinite(h)){
+        const R=A*Math.sqrt(1-E2)/w, hf=R/(R+h), cf=k*hf;
+        add('Height factor', hf.toFixed(8)); add('Combined factor', cf.toFixed(8));
+        add('Linear distortion', ((cf-1)*1e6>=0?'+':'')+fmt((cf-1)*1e6,1)+' ppm');
+      }
+    }catch(_){ add('Coordinates','couldn’t compute'); }
+  }
+  $('z22').addEventListener('change', e => {
+    if(!lastR) return;
+    const st=S22.map83[lastR.z.zone].st; picks[st]=+e.target.value; lastR.manual=+e.target.value;
+    try{ localStorage.setItem('pick22', JSON.stringify(picks)); }catch(_){}
+    renderH22(lastR.z,lastR.lon,lastR.lat);
+  });
+
+  let vmode='navd'; try{ if(localStorage.getItem('vmode')==='napgd') vmode='napgd'; }catch(_){}
+  function renderVertical(z,lon,lat){
     if(vmode==='napgd') renderNAPGD(z,lon,lat); else renderNAVD(z,lon,lat);
   }
   function navdN(z,lon,lat){
@@ -151,24 +324,20 @@
     for(const g of G22){ const v=geoidAt(g,lon,lat); if(v!==null){ N=v; break; } }
     $('vinfo').textContent='NAPGD2022 is in beta at NGS and is not yet the official vertical datum. This uses the GEOID2022 beta static model (epoch 2020.0) with ITRF2020 / NATRF2022 ellipsoid heights. There are no EPSG codes for it yet.'+(z.zone.startsWith('HI_')?' Unlike NAVD88, it covers Hawaii.':'');
     $('vcalc').hidden=false;
-    $('hEllLabel').textContent='Ellipsoid height, ITRF2020 (m)';
     $('elevLabel').textContent='NAPGD2022 elevation';
     const add=(k,v)=>{const dt=document.createElement('dt');dt.textContent=k;const dd=document.createElement('dd');dd.textContent=v;vg.append(dt,dd);};
     if(N===null){ add('Geoid height (N)','outside GEOID2022 grid'); vstate=null; }
     else {
-      add('Geoid height (N)', fmt(N,3)+' m');
-      add('Geoid height (N)', fmt(N/FT.ftUS,3)+' sft');
+      add('Geoid height (N)', dist(N,3));
       const n0=navdN(z,lon,lat);
-      if(n0!==null) add('GEOID2022 − '+(z.zone.startsWith('AK_')?'GEOID12B':'GEOID18'), (N-n0>=0?'+':'')+fmt(N-n0,3)+' m');
-      add('GEOID2022 − '+(z.zone.startsWith('AK_')?'GEOID12B':'GEOID18'), (N-n0>=0?'+':'')+fmt((N-n0)/FT.ftUS,3)+' sft');
-      vstate={N, foot:'ft', model:'GEOID2022'};
+      if(n0!==null) add('GEOID2022 − '+(z.zone.startsWith('AK_')?'GEOID12B':'GEOID18'), (N-n0>=0?'+':'')+dist(N-n0,3));
+      vstate={N, model:'GEOID2022'};
     }
     updateElev();
     if(!vstate) $('elevAlt').textContent='Outside the GEOID2022 grid';
   }
   function renderNAVD(z,lon,lat){
     $('vcodes').hidden=false;
-    $('hEllLabel').textContent='Ellipsoid height, NAD83(2011) (m)';
     $('elevLabel').textContent='NAVD88 elevation';
     const tb=$('vcodes').tBodies[0]; tb.textContent='';
     const vg=$('vgeoid'); vg.textContent='';
@@ -200,28 +369,27 @@
     $('vcalc').hidden=false;
     const add=(k,v)=>{const dt=document.createElement('dt');dt.textContent=k;const dd=document.createElement('dd');dd.textContent=v;vg.append(dt,dd);};
     if(N===null){ add('Geoid height (N)','outside '+model+' grid'); vstate=null; }
-    else { add('Geoid height (N)', fmt(N,3)+' m'); add('Geoid height (N)', fmt(N/FT.ftUS,3)+' sft'); vstate={N,foot,model}; }
+    else { add('Geoid height (N)', dist(N,3)); vstate={N,model}; }
     updateElev();
   }
-  const FT = {ftUS:1200/3937, ft:0.3048};
   function updateElev(){
     const main=$('elevMain'), alt=$('elevAlt');
-    const h=parseFloat(($('hEll').value||'').replace(',','.'));
-    if(!vstate || !isFinite(h)){ main.textContent='–'; alt.textContent = vstate ? 'Enter an ellipsoid height' : ''; return; }
-    const H=h-vstate.N, f=FT[vstate.foot];
-    main.textContent = fmt(H/f,2)+(vstate.foot==='ft'?' ift':' sft');
-    alt.textContent = fmt(H,3)+' m  (H = h − N)';
+    if(!vstate || !isFinite(hM)){ main.textContent='–'; alt.textContent = vstate ? 'Enter an ellipsoid height' : ''; return; }
+    main.textContent = dist(hM-vstate.N);
+    alt.textContent = 'H = h − N';
   }
-  $('hEll').addEventListener('input', updateElev);
+  $('hEll').addEventListener('input', () => {
+    const v=parseFloat(($('hEll').value||'').replace(',','.')); hM = isFinite(v) ? v*cu().f : NaN; updateElev(); if(vmode==='napgd' && lastR) renderH22(lastR.z,lastR.lon,lastR.lat); });
   document.querySelectorAll('.vt button').forEach(b => b.addEventListener('click', () => {
     vmode=b.dataset.mode; try{ localStorage.setItem('vmode',vmode); }catch(_){}
-    if(lastV) renderVertical(...lastV);
+    if(lastR) renderMode();
     else document.querySelectorAll('.vt button').forEach(x=>x.setAttribute('aria-pressed', String(x.dataset.mode===vmode)));
   }));
 
-  function drawMap(z,lon,lat){
+  function drawMap(hi,lon,lat){
+    if(!Array.isArray(hi)) hi=[hi];
     const svg=$('map'); const W=400,H=220,pad=14;
-    const b=z.bbox.slice(); b[0]=Math.min(b[0],lon); b[2]=Math.max(b[2],lon); b[1]=Math.min(b[1],lat); b[3]=Math.max(b[3],lat);
+    const b=[180,90,-180,-90]; hi.forEach(q=>{b[0]=Math.min(b[0],q.bbox[0]);b[1]=Math.min(b[1],q.bbox[1]);b[2]=Math.max(b[2],q.bbox[2]);b[3]=Math.max(b[3],q.bbox[3]);}); b[0]=Math.min(b[0],lon); b[2]=Math.max(b[2],lon); b[1]=Math.min(b[1],lat); b[3]=Math.max(b[3],lat);
     const k=Math.cos(((b[1]+b[3])/2)*Math.PI/180);
     let gw=(b[2]-b[0])*k, gh=(b[3]-b[1]);
     const s=Math.min((W-2*pad)/gw,(H-2*pad)/gh);
@@ -229,11 +397,11 @@
     const X=x=>ox+(x-b[0])*k*s, Y=y=>oy+(b[3]-y)*s;
     const path=g=>polys(g).map(p=>p.map(r=>'M'+r.map(([x,y])=>X(x).toFixed(1)+' '+Y(y).toFixed(1)).join('L')+'Z').join('')).join('');
     const vb=[b[0]-(W/s/k),b[1]-(H/s),b[2]+(W/s/k),b[3]+(H/s)];
-    const others=ZONES.filter(o=>o!==z && o.bbox[0]<vb[2] && o.bbox[2]>vb[0] && o.bbox[1]<vb[3] && o.bbox[3]>vb[1]);
+    const others=ZONES.filter(o=>!hi.includes(o) && o.bbox[0]<vb[2] && o.bbox[2]>vb[0] && o.bbox[1]<vb[3] && o.bbox[3]>vb[1]);
     const cs=getComputedStyle(document.documentElement);
     svg.innerHTML =
       others.map(o=>'<path d="'+path(o.geom)+'" fill="none" stroke="var(--other)" stroke-width="1"/>').join('') +
-      '<path d="'+path(z.geom)+'" fill="var(--zone-fill)" stroke="var(--zone)" stroke-width="2" stroke-linejoin="round"/>' +
+      hi.map(q=>'<path d="'+path(q.geom)+'" fill="var(--zone-fill)" stroke="var(--zone)" stroke-width="2" stroke-linejoin="round"/>').join('') +
       '<circle cx="'+X(lon).toFixed(1)+'" cy="'+Y(lat).toFixed(1)+'" r="9" fill="var(--signal)" fill-opacity=".35"/>' +
       '<circle cx="'+X(lon).toFixed(1)+'" cy="'+Y(lat).toFixed(1)+'" r="4.5" fill="var(--signal)" stroke="var(--ink)" stroke-width="1.5"/>';
   }
@@ -252,7 +420,7 @@
       btn.disabled=false;
       const {latitude:lat, longitude:lon, accuracy, altitude, altitudeAccuracy} = p.coords;
       let s='GPS fix, ±'+Math.round(accuracy)+' m';
-      if(typeof altitude==='number'){ $('hEll').value=altitude.toFixed(2); s+=', height '+(typeof altitudeAccuracy==='number'?'±'+Math.round(altitudeAccuracy)+' m':'accuracy unknown'); }
+      if(typeof altitude==='number'){ hEllSet(altitude); s+=', height '+(typeof altitudeAccuracy==='number'?'±'+Math.round(altitudeAccuracy)+' m':'accuracy unknown'); }
       else s+=', phone gave no height';
       setStatus(s);
       render(lon,lat,'Your location',false);

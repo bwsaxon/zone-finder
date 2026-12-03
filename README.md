@@ -13,7 +13,11 @@ It runs two ways from this one repo:
 - EPSG codes for NAD83(2011) and NAD83, in meters and the state's foot unit (tap to copy)
 - Northing and easting in the zone's grid units
 - A warning when you're near a zone line
-- Vertical toggle:
+- A toggle between the current system (NAD83 + NAVD88) and the modernized beta system (NATRF2022 + NAPGD2022)
+- A unit toggle for northing/easting, geoid height, ellipsoid height and elevation: US survey feet (default), meters or international feet for NAD83 + NAVD88; meters, US survey feet or international feet (default) for NATRF2022 + NAPGD2022. The choice is remembered for each system.
+- A disclaimer at the bottom of the results
+- Modernized mode, horizontal: SPCS2022 zone picker for your state (statewide, multizone and special-use zones), northing and easting in international feet and meters, convergence, point scale factor, and, with an ellipsoid height, height factor, combined factor and linear distortion
+- Vertical:
   - **NAVD88 / GEOID18** (GEOID12B in Alaska): NAVD88 EPSG codes, compound codes, geoid height in meters and US survey feet, and NAVD88 elevation from an ellipsoid height you enter
   - **NAPGD2022 / GEOID2022 (beta)**: geoid height, change from GEOID18, and NAPGD2022 elevation in international feet and meters
 
@@ -70,6 +74,9 @@ Then open http://localhost:8080. Location works on localhost in most browsers.
 ## Accuracy and limits
 
 - Zone outlines are generalized, so points near a zone line get a warning to confirm the county.
+- In modernized mode the app asks NGS's public SPCS2022 zone layers on ArcGIS Online which zones contain your point (statewide, multizone complete, multizone partial and special-use) and picks the full-coverage multizone zone by default; the others are listed first in the zone picker. This sends the point's coordinates to ArcGIS Online and needs a connection. Offline, it falls back to the statewide zone (or the SPCS 83 match in CA, GA, LA, MS, NV, NM, NY, TX, VA, WA, WY) and you pick from the list. Your pick is remembered per state.
+- SPCS2022 oblique Mercator zones use the centered, rectified form (grid north equals geodetic north at the center origin), per the NGS SPCS2022 procedures. Check a point against NGS NCAT before relying on them.
+- The phone position is treated as NATRF2022 in modernized mode; it differs by roughly 0.1 to 0.2 m from plate motion since 2020.
 - Phone GPS heights are usually off by 5 m or more and are WGS 84, not NAD83 or ITRF2020. Elevations are only as good as the ellipsoid height you enter.
 - Geoid grids are thinned from the NGS models and match them within a few centimeters (95% of points).
 - GEOID2022 here is the beta static model (SGEOID2022 v0a, epoch 2020.0) without its small time-dependent part. NAPGD2022 is not yet official; NAVD88 with GEOID18 remains the official system.
@@ -81,6 +88,8 @@ Then open http://localhost:8080. Location works on localhost in most browsers.
 - **State Plane zone outlines**: `StatePlaneZoneNAD83_WKTIndex.geojson` from github.com/bhickson/StatePlaneWKTIndex, derived from the USGS/Esri NAD83 State Plane zones layer. That repo doesn't state a license; check with its author before any commercial distribution.
 - **EPSG codes and projection parameters**: EPSG Geodetic Parameter Dataset, via PROJ.
 - **GEOID18 and GEOID12B**: NOAA National Geodetic Survey, via the PROJ-data grid collection.
+- **SPCS2022 zone boundaries (beta)**: NOAA National Geodetic Survey ArcGIS Online feature layers (services2.arcgis.com/C8EMgrsFcRFL6LrL), queried live.
+- **SPCS2022 zone definitions (beta)**: NOAA National Geodetic Survey, SPCS2022 Zone Definitions table, last updated 6/1/2026.
 - **GEOID2022 (beta)**: NOAA National Geodetic Survey, SGEOID2022_NA_N_beta_v0a.
 - **proj4js** 2.9.0 (MIT license), in `www/vendor/`.
 - **Barlow fonts** (SIL Open Font License), in `www/fonts/`.
