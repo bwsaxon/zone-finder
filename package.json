@@ -1,0 +1,18 @@
+{
+  "name": "zone-finder",
+  "version": "1.0.0",
+  "private": true,
+  "description": "State Plane zone, EPSG codes, and NAVD88 / NAPGD2022 geoid heights for your location.",
+  "scripts": {
+    "serve": "npx --yes http-server@14.1.1 www -p 8080 -c-1",
+    "sync": "cap sync android",
+    "open": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/core": "8.6.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.2"
+  }
+}

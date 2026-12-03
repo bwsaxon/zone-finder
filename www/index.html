@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zone Finder</title>
+<meta name="description" content="Find the State Plane zone, EPSG codes, and NAVD88 / NAPGD2022 geoid heights for your location.">
+<meta name="theme-color" content="#1D2B33">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+  <header><h1>Zone Finder</h1><span>State plane &amp; EPSG lookup</span></header>
+
+  <button class="btn-gps" id="gps" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg>
+    Use my location
+  </button>
+  <div class="status" id="status" role="status" aria-live="polite"></div>
+
+  <div class="search">
+    <input id="q" type="text" inputmode="search" autocomplete="off" placeholder="Address, city, or lat, lon" aria-label="Address, city, or latitude and longitude">
+    <button class="btn-find" id="find" type="button">Find</button>
+  </div>
+
+  <div class="empty" id="empty">Tap “Use my location” or search a place to see its state plane zone and EPSG codes.</div>
+
+  <section class="result" id="result" hidden aria-label="Zone result">
+    <div class="head">
+      <p class="place" id="place"></p>
+      <h2 class="zname" id="zname"></h2>
+      <p class="zsub" id="zsub"></p>
+    </div>
+    <div class="warnbox" id="warn" hidden></div>
+    <svg class="map" id="map" viewBox="0 0 400 220" role="img" aria-label="Map of the zone with your point"></svg>
+    <table id="codes"><caption>EPSG codes (tap to copy)</caption><tbody></tbody></table>
+    <div class="coords">
+      <dl id="coords"></dl>
+    </div>
+    <h3 class="sect">Vertical</h3>
+    <div class="vt" role="group" aria-label="Vertical datum">
+      <button type="button" data-mode="navd" aria-pressed="true">NAVD88<small>GEOID18</small></button>
+      <button type="button" data-mode="napgd" aria-pressed="false">NAPGD2022<small>GEOID2022, beta</small></button>
+    </div>
+    <p class="vinfo" id="vinfo"></p>
+    <table id="vcodes"><tbody></tbody></table>
+    <div id="vcalc">
+      <div class="coords"><dl id="vgeoid"></dl></div>
+      <div class="hrow">
+        <label for="hEll" id="hEllLabel">Ellipsoid height (m)</label>
+        <input id="hEll" type="text" inputmode="decimal" placeholder="enter h" autocomplete="off">
+      </div>
+      <div class="elev"><span id="elevLabel">NAVD88 elevation</span><div><strong id="elevMain">–</strong><small id="elevAlt"></small></div></div>
+    </div>
+    <p class="note" id="note"></p>
+  </section>
+  <p class="credit">Address search © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p>
+</div>
+
+<script src="vendor/proj4.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
