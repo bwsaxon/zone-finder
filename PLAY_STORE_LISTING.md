@@ -29,7 +29,7 @@ Built by a surveyor, for surveyors — no accounts, no ads, no tracking. Your lo
 ## Assets status
 
 - App icon (512×512): ready — www/icons/icon-512.png
-- Feature graphic (1024×500): TODO
+- Feature graphic (1024×500): ready — play-store-assets/feature-graphic.png
 - Phone screenshots (min 2): TODO — capture from the installed app
 
 ## Play Console declarations (prepared answers)
