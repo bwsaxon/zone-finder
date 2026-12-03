@@ -11,7 +11,7 @@ It runs two ways from this one repo:
 
 - State Plane (SPCS 83) zone name and FIPS code, with a small map of the zone
 - EPSG codes for NAD83(2011) and NAD83, in meters and the state's foot unit (tap to copy)
-- Northing and easting in the zone's grid units
+- Northing and easting in the zone's grid units, plus convergence and point scale factor (k), and, with an ellipsoid height, height factor, combined factor and linear distortion
 - A warning when you're near a zone line
 - A toggle between the current system (NAD83 + NAVD88) and the modernized beta system (NATRF2022 + NAPGD2022)
 - A unit toggle for northing/easting, geoid height, ellipsoid height and elevation: US survey feet, meters or international feet for NAD83 + NAVD88, defaulting to the state's defined unit (taken from the EPSG definitions for the zone) and marked "State unit"; a different choice is remembered for that state; meters, US survey feet or international feet (default) for NATRF2022 + NAPGD2022. The choice is remembered for each system.

@@ -153,17 +153,39 @@
         hEllSet(hM); if(lastR) renderMode(); else renderUnits(); });
       box.appendChild(b); });
   }
+  // point scale factor (k) and convergence by finite differences along the meridian; GRS 80 ellipsoid
+  function gridFactors(P,lon,lat){
+    const a=6378137, f=1/298.257222101, e2=f*(2-f), d=1e-4;
+    const s=Math.sin(lat*Math.PI/180), w=1-e2*s*s, M=a*(1-e2)/Math.pow(w,1.5);
+    const [e1,n1]=P([lon,lat-d]), [e2_,n2]=P([lon,lat+d]);
+    const k=Math.hypot(e2_-e1,n2-n1)/(M*2*d*Math.PI/180);
+    const conv=-Math.atan2(e2_-e1,n2-n1)*180/Math.PI;
+    const R=a*Math.sqrt(1-e2)/w;
+    return {k,conv,R};
+  }
+  function addFactorRows(add,P,lon,lat){
+    const {k,conv,R}=gridFactors(P,lon,lat);
+    add('Convergence', dmsStr(conv));
+    add('Point scale factor (k)', k.toFixed(8));
+    if(isFinite(hM)){
+      const hf=R/(R+hM), cf=k*hf;
+      add('Height factor', hf.toFixed(8)); add('Combined factor', cf.toFixed(8));
+      add('Linear distortion', ((cf-1)*1e6>=0?'+':'')+fmt((cf-1)*1e6,1)+' ppm');
+    }
+  }
   function renderCoords83(){
     const {z,lon,lat,inside}=lastR;
     const dl=$('coords'); dl.textContent='';
     const add=(k,v)=>{const dt=document.createElement('dt');dt.textContent=k;const dd=document.createElement('dd');dd.textContent=v;dl.append(dt,dd);};
     add('Latitude', fmt(lat,6)+'°'); add('Longitude', fmt(lon,6)+'°');
-    if(window.proj4 && z.proj.m && inside){
+    if(window.proj4 && z.proj.m){
       try{
-        const [e,n] = proj4('+proj=longlat +datum=NAD83 +no_defs', z.proj.m.replace('+type=crs',''), [lon,lat]);
+        const P = ll => proj4('+proj=longlat +datum=NAD83 +no_defs', z.proj.m.replace('+type=crs',''), ll);
+        const [e,n] = P([lon,lat]);
         add('Northing', dist(n)); add('Easting', dist(e));
         const legal = z.proj.ftUS ? 'sft' : z.proj.ft ? 'ift' : 'm';
         if(legal!==cu().s && legal!=='m') add('Zone’s official unit', legal==='sft'?'US survey feet':'international feet');
+        addFactorRows(add,P,lon,lat);
       }catch(_){}
     }
   }
@@ -339,20 +361,7 @@
       const def=def22(q), P=ll=>proj4(GEO22,def,ll);
       const [e,n]=P([lon,lat]);
       add('Northing', dist(n)); add('Easting', dist(e));
-      const d=1e-4, s=Math.sin(lat*Math.PI/180), w=1-E2*s*s;
-      const M=A*(1-E2)/Math.pow(w,1.5);
-      const [e1,n1]=P([lon,lat-d]), [e2,n2]=P([lon,lat+d]);
-      const ds=M*2*d*Math.PI/180;
-      const k=Math.hypot(e2-e1,n2-n1)/ds;
-      const conv=-Math.atan2(e2-e1,n2-n1)*180/Math.PI;
-      add('Convergence', dmsStr(conv));
-      add('Point scale factor (k)', k.toFixed(8));
-      const h=hM;
-      if(isFinite(h)){
-        const R=A*Math.sqrt(1-E2)/w, hf=R/(R+h), cf=k*hf;
-        add('Height factor', hf.toFixed(8)); add('Combined factor', cf.toFixed(8));
-        add('Linear distortion', ((cf-1)*1e6>=0?'+':'')+fmt((cf-1)*1e6,1)+' ppm');
-      }
+      addFactorRows(add,P,lon,lat);
     }catch(_){ add('Coordinates','couldn’t compute'); }
   }
   $('z22').addEventListener('change', e => {
@@ -434,7 +443,8 @@
     alt.textContent = 'H = h − N';
   }
   $('hEll').addEventListener('input', () => {
-    const v=parseFloat(($('hEll').value||'').replace(',','.')); hM = isFinite(v) ? v*cu().f : NaN; updateElev(); if(vmode==='napgd' && lastR) renderH22(lastR.z,lastR.lon,lastR.lat); });
+    const v=parseFloat(($('hEll').value||'').replace(',','.')); hM = isFinite(v) ? v*cu().f : NaN;
+    if(vmode!=='napgd' && lastR) renderCoords83(); updateElev(); if(vmode==='napgd' && lastR) renderH22(lastR.z,lastR.lon,lastR.lat); });
   document.querySelectorAll('.vt button').forEach(b => b.addEventListener('click', () => {
     vmode=b.dataset.mode; try{ localStorage.setItem('vmode',vmode); }catch(_){}
     if(lastR) renderMode();
