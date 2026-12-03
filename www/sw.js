@@ -1,5 +1,5 @@
 // Offline cache for the app shell and data. Bump VERSION when you change any file.
-const VERSION = 'zone-finder-v4';
+const VERSION = 'zone-finder-v6';
 const FILES = [
   './', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
   'vendor/proj4.js',

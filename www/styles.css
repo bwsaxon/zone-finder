@@ -119,3 +119,6 @@ td.code{text-align:right}
 .ut button{flex:1;border:1.5px solid var(--line);background:transparent;color:var(--ink);padding:7px 4px;font-size:.88rem;font-weight:600}
 .ut button[aria-pressed="true"]{border-color:var(--ink);background:var(--paper)}
 .disclaimer{font-size:.8rem}
+.mapcap{margin:0;padding:8px 16px;color:var(--ink-soft);font-size:.82rem;border-bottom:1.5px solid var(--line)}
+.mapcap[hidden]{display:none}
+.ut button small{display:block;font-weight:500;font-size:.7rem;color:var(--ink-soft)}

@@ -120,18 +120,36 @@
   // ---------- units ----------
   const UNIT={sft:{f:1200/3937,s:'sft',name:'US survey ft'}, ift:{f:0.3048,s:'ift',name:'Intl ft'}, m:{f:1,s:'m',name:'Meters'}};
   const UORDER={navd:['sft','m','ift'], napgd:['m','sft','ift']};
-  let units={navd:'sft',napgd:'ift'};
-  try{ const u=JSON.parse(localStorage.getItem('units')||'{}'); if(UNIT[u.navd]) units.navd=u.navd; if(UNIT[u.napgd]) units.napgd=u.napgd; }catch(_){}
-  const cu=()=>UNIT[units[vmode]];
+  let units={napgd:'ift', navdByState:{}};
+  try{ const u=JSON.parse(localStorage.getItem('units')||'{}'); if(UNIT[u.napgd]) units.napgd=u.napgd; if(u.navdByState) units.navdByState=u.navdByState; }catch(_){}
+  // the state's defined SPCS 83 unit, from the EPSG definitions for the zone (NAD83(2011), or NAD83(PA11) in Hawaii)
+  function legal83(z){
+    const cur = z.zone.startsWith('HI_') ? (z.pa11||{}) : (z.n11||{});
+    const ref = (cur.ftUS||cur.ft) ? cur : z.n83;
+    return ref.ftUS ? 'sft' : ref.ft ? 'ift' : 'm';
+  }
+  const st83 = () => lastR && S22 ? S22.map83[lastR.z.zone].st : null;
+  function navdUnit(){
+    if(!lastR) return 'sft';
+    const o=units.navdByState[st83()];
+    return UNIT[o] ? o : legal83(lastR.z);
+  }
+  const unitKey=()=> vmode==='napgd' ? units.napgd : navdUnit();
+  const cu=()=>UNIT[unitKey()];
   const dist=(m,dp)=>{ const u=cu(); return fmt(m/u.f, dp==null ? (u.s==='m'?3:2) : dp)+' '+u.s; };
   let hM=NaN; // ellipsoid height, always kept in meters
   function hEllSet(v){ hM=v; const u=cu(); $('hEll').value = isFinite(v) ? (v/u.f).toFixed(3) : '';
     $('hEllLabel').textContent='Ellipsoid height, '+(vmode==='napgd'?'ITRF2020':'NAD83(2011)')+' ('+u.s+')'; }
   function renderUnits(){
     const box=$('ut'); box.textContent='';
+    const legal = (vmode==='navd' && lastR) ? legal83(lastR.z) : null;
     UORDER[vmode].forEach(k=>{ const b=document.createElement('button'); b.type='button'; b.textContent=UNIT[k].name;
-      b.setAttribute('aria-pressed', String(units[vmode]===k));
-      b.addEventListener('click',()=>{ units[vmode]=k; try{ localStorage.setItem('units',JSON.stringify(units)); }catch(_){}
+      if(k===legal){ const sm=document.createElement('small'); sm.textContent='State unit'; b.appendChild(sm); }
+      b.setAttribute('aria-pressed', String(unitKey()===k));
+      b.addEventListener('click',()=>{
+        if(vmode==='napgd') units.napgd=k;
+        else if(lastR){ const st=st83(); if(k===legal) delete units.navdByState[st]; else units.navdByState[st]=k; }
+        try{ localStorage.setItem('units',JSON.stringify(units)); }catch(_){}
         hEllSet(hM); if(lastR) renderMode(); else renderUnits(); });
       box.appendChild(b); });
   }
@@ -156,7 +174,7 @@
   function renderMode(){
     const {z,lon,lat}=lastR, modern = vmode==='napgd';
     document.querySelectorAll('.vt button').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.mode===vmode)));
-    $('h83').hidden=modern; $('h22').hidden=!modern;
+    $('h83').hidden=modern; $('h22').hidden=!modern; $('mapcap').hidden=!modern;
     renderUnits(); hEllSet(hM);
     if(!modern) renderCoords83();
     if(modern) renderH22(z,lon,lat);
@@ -231,6 +249,33 @@
       });
   }
 
+  // ---- SPCS2022 zone outlines from NGS (selected zone plus the rest of its layer in that state) ----
+  const geoCache=new Map();
+  function ringsBbox(rings){ const a=[180,90,-180,-90]; rings.forEach(r=>r.forEach(([x,y])=>{ if(x<a[0])a[0]=x; if(y<a[1])a[1]=y; if(x>a[2])a[2]=x; if(y>a[3])a[3]=y; })); return a; }
+  function geoKey(q){ const c=String(q.c).padStart(6,'0'); return q.t+':'+(q.t==='U'||q.t==='S' ? c : c.slice(0,3)); }
+  function zoneShapes(q){
+    const key=geoKey(q);
+    if(geoCache.has(key)) return geoCache.get(key);
+    let saved=null; try{ saved=JSON.parse(localStorage.getItem('g22:'+key)||'null'); }catch(_){}
+    if(saved){ const v={state:'done',zones:saved.map(s=>({...s,bbox:ringsBbox(s.geom.coordinates)}))}; geoCache.set(key,v); return v; }
+    geoCache.set(key,{state:'pending'});
+    const c=String(q.c).padStart(6,'0');
+    const svc=(LAYERS.find(l=>l[0]===q.t)||LAYERS[0])[1];
+    const where = (q.t==='U'||q.t==='S') ? "ZoneCode='"+c+"'" : "ZoneCode LIKE '"+c.slice(0,3)+"%'";
+    const p=new URLSearchParams({where,outFields:'ZoneCode,AbrvFull',returnGeometry:'true',outSR:'4326',maxAllowableOffset:'0.003',geometryPrecision:'4',f:'json'});
+    const ctl=new AbortController(); const tm=setTimeout(()=>ctl.abort(),12000);
+    fetch(SVC+svc+'/FeatureServer/0/query?'+p.toString(),{signal:ctl.signal})
+      .then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+      .then(j=>{ if(j.error) throw new Error('query');
+        const zs=(j.features||[]).filter(f=>f.geometry&&f.geometry.rings).map(f=>({c:parseInt(f.attributes.ZoneCode,10),a:f.attributes.AbrvFull,geom:{type:'Polygon',coordinates:f.geometry.rings}}));
+        try{ localStorage.setItem('g22:'+key, JSON.stringify(zs)); }catch(_){}
+        zs.forEach(s=>s.bbox=ringsBbox(s.geom.coordinates));
+        geoCache.set(key,{state:'done',zones:zs}); })
+      .catch(()=>geoCache.set(key,{state:'failed'}))
+      .finally(()=>{ clearTimeout(tm); if(lastR && vmode==='napgd') renderH22(lastR.z,lastR.lon,lastR.lat); });
+    return geoCache.get(key);
+  }
+
   function renderH22(z,lon,lat){
     const info=S22.map83[z.zone]; const st=info.st;
     const list=zonesForState(st);
@@ -275,7 +320,17 @@
     $('zname').textContent = q.n;
     $('zsub').textContent = 'SPCS2022 zone '+String(q.c).padStart(6,'0')+', '+q.a+', '+q.fr;
     const stZones=ZONES.filter(o=>S22.map83[o.zone] && S22.map83[o.zone].st===st);
-    drawMap(code===info.m ? z : (stZones.length?stZones:z), lon, lat);
+    const G=zoneShapes(q), cap=$('mapcap');
+    const shape = G.state==='done' && G.zones.find(x=>x.c===q.c);
+    if(shape){
+      const sib=G.zones.filter(x=>x!==shape);
+      drawMap([shape], lon, lat, sib, []);
+      cap.textContent='Shaded: '+q.a+(sib.length?'. Dashed: the other '+TNAME[q.t].toLowerCase()+' zones in '+stateName:'')+'. Outlines from NGS, simplified.';
+    } else {
+      drawMap(code===info.m ? z : (stZones.length?stZones:z), lon, lat);
+      cap.textContent = G.state==='pending' ? 'Loading the SPCS2022 zone outline from NGS…' :
+        (code===info.m ? 'Shaded: the SPCS 83 '+z.name+' zone, which this SPCS2022 zone follows.' : 'Shaded: '+stateName+'. Zone outline unavailable offline.');
+    }
     // coordinates and factors
     const dl=$('coords22'); dl.textContent='';
     const add=(k,v)=>{const dt=document.createElement('dt');dt.textContent=k;const dd=document.createElement('dd');dd.textContent=v;dl.append(dt,dd);};
@@ -386,8 +441,8 @@
     else document.querySelectorAll('.vt button').forEach(x=>x.setAttribute('aria-pressed', String(x.dataset.mode===vmode)));
   }));
 
-  function drawMap(hi,lon,lat){
-    if(!Array.isArray(hi)) hi=[hi];
+  function drawMap(hi,lon,lat,sib,ctx){
+    if(!Array.isArray(hi)) hi=[hi]; sib=sib||[];
     const svg=$('map'); const W=400,H=220,pad=14;
     const b=[180,90,-180,-90]; hi.forEach(q=>{b[0]=Math.min(b[0],q.bbox[0]);b[1]=Math.min(b[1],q.bbox[1]);b[2]=Math.max(b[2],q.bbox[2]);b[3]=Math.max(b[3],q.bbox[3]);}); b[0]=Math.min(b[0],lon); b[2]=Math.max(b[2],lon); b[1]=Math.min(b[1],lat); b[3]=Math.max(b[3],lat);
     const k=Math.cos(((b[1]+b[3])/2)*Math.PI/180);
@@ -397,11 +452,13 @@
     const X=x=>ox+(x-b[0])*k*s, Y=y=>oy+(b[3]-y)*s;
     const path=g=>polys(g).map(p=>p.map(r=>'M'+r.map(([x,y])=>X(x).toFixed(1)+' '+Y(y).toFixed(1)).join('L')+'Z').join('')).join('');
     const vb=[b[0]-(W/s/k),b[1]-(H/s),b[2]+(W/s/k),b[3]+(H/s)];
-    const others=ZONES.filter(o=>!hi.includes(o) && o.bbox[0]<vb[2] && o.bbox[2]>vb[0] && o.bbox[1]<vb[3] && o.bbox[3]>vb[1]);
+    const others=(ctx||ZONES).filter(o=>!hi.includes(o) && o.bbox[0]<vb[2] && o.bbox[2]>vb[0] && o.bbox[1]<vb[3] && o.bbox[3]>vb[1]);
+    const sibs=sib.filter(o=>o.bbox[0]<vb[2] && o.bbox[2]>vb[0] && o.bbox[1]<vb[3] && o.bbox[3]>vb[1]);
     const cs=getComputedStyle(document.documentElement);
     svg.innerHTML =
       others.map(o=>'<path d="'+path(o.geom)+'" fill="none" stroke="var(--other)" stroke-width="1"/>').join('') +
-      hi.map(q=>'<path d="'+path(q.geom)+'" fill="var(--zone-fill)" stroke="var(--zone)" stroke-width="2" stroke-linejoin="round"/>').join('') +
+      sibs.map(o=>'<path d="'+path(o.geom)+'" fill="none" fill-rule="evenodd" stroke="var(--zone)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="4 3"/>').join('') +
+      hi.map(q=>'<path d="'+path(q.geom)+'" fill="var(--zone-fill)" fill-rule="evenodd" stroke="var(--zone)" stroke-width="2" stroke-linejoin="round"/>').join('') +
       '<circle cx="'+X(lon).toFixed(1)+'" cy="'+Y(lat).toFixed(1)+'" r="9" fill="var(--signal)" fill-opacity=".35"/>' +
       '<circle cx="'+X(lon).toFixed(1)+'" cy="'+Y(lat).toFixed(1)+'" r="4.5" fill="var(--signal)" stroke="var(--ink)" stroke-width="1.5"/>';
   }

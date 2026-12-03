@@ -14,7 +14,8 @@ It runs two ways from this one repo:
 - Northing and easting in the zone's grid units
 - A warning when you're near a zone line
 - A toggle between the current system (NAD83 + NAVD88) and the modernized beta system (NATRF2022 + NAPGD2022)
-- A unit toggle for northing/easting, geoid height, ellipsoid height and elevation: US survey feet (default), meters or international feet for NAD83 + NAVD88; meters, US survey feet or international feet (default) for NATRF2022 + NAPGD2022. The choice is remembered for each system.
+- A unit toggle for northing/easting, geoid height, ellipsoid height and elevation: US survey feet, meters or international feet for NAD83 + NAVD88, defaulting to the state's defined unit (taken from the EPSG definitions for the zone) and marked "State unit"; a different choice is remembered for that state; meters, US survey feet or international feet (default) for NATRF2022 + NAPGD2022. The choice is remembered for each system.
+- Modernized mode map: the selected SPCS2022 zone's outline from NGS (shaded), with the other zones of the same layer in that state dashed. Outlines are cached on the phone after the first view.
 - A disclaimer at the bottom of the results
 - Modernized mode, horizontal: SPCS2022 zone picker for your state (statewide, multizone and special-use zones), northing and easting in international feet and meters, convergence, point scale factor, and, with an ellipsoid height, height factor, combined factor and linear distortion
 - Vertical:
