@@ -1,7 +1,7 @@
 // Offline cache for the app shell and data. Bump VERSION when you change any file.
-const VERSION = 'zone-finder-v8';
+const VERSION = 'zone-finder-v9';
 const FILES = [
-  './', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
+  './', 'index.html', 'resources.html', 'styles.css', 'app.js', 'manifest.webmanifest',
   'vendor/proj4.js',
   'data/zones.json', 'data/geoid18.json', 'data/geoid2022.json', 'data/spcs2022.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png',

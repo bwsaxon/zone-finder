@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zone Finder — Resources</title>
+<meta name="description" content="Official NGS, NOAA and EPSG resources for State Plane zones, datums, geoid models and geodetic control.">
+<meta name="theme-color" content="#1D2B33">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+<style>
+  .back{display:inline-block;margin-bottom:14px;color:var(--zone);font-weight:600;text-decoration:none}
+  .back:focus-visible{outline:3px solid var(--signal);outline-offset:2px}
+  .intro{color:var(--ink-soft);font-size:.95rem;margin:0 0 16px}
+  .rcard{background:var(--card);border:1.5px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:16px}
+  .rcard h2{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;font-size:1.3rem;margin:0;padding:14px 16px 10px;border-bottom:1.5px solid var(--line)}
+  .rlist{list-style:none;margin:0;padding:0}
+  .rlist li{border-top:1px solid var(--line)}
+  .rlist li:first-child{border-top:0}
+  .rlist a{display:block;padding:12px 16px;text-decoration:none;color:var(--ink)}
+  .rlist a:focus-visible{outline:3px solid var(--signal);outline-offset:-3px}
+  .rname{color:var(--zone);font-weight:600;font-size:1rem}
+  .rdesc{display:block;color:var(--ink-soft);font-size:.9rem;margin-top:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>Resources</h1><span>Official tools &amp; references</span></header>
+  <a class="back" href="index.html">&larr; Back to Zone Finder</a>
+  <p class="intro">Authoritative tools and references from NOAA&rsquo;s National Geodetic Survey (NGS) and the EPSG registry &mdash; the sources Zone Finder&rsquo;s results should be verified against. Links open in a new tab and need an internet connection.</p>
+
+  <section class="rcard" aria-label="NGS tools and data">
+    <h2>NGS tools &amp; data</h2>
+    <ul class="rlist">
+      <li><a href="https://geodesy.noaa.gov/NCAT/" target="_blank" rel="noopener"><span class="rname">NCAT &mdash; Coordinate Conversion and Transformation Tool</span><span class="rdesc">Convert coordinates and transform between datums and reference frames (NADCON / VERTCON) &mdash; the official check for zone and coordinate results.</span></a></li>
+      <li><a href="https://geodesy.noaa.gov/OPUS/" target="_blank" rel="noopener"><span class="rname">OPUS &mdash; Online Positioning User Service</span><span class="rdesc">Upload static GNSS (RINEX) observations and receive NSRS positions for your control points.</span></a></li>
+      <li><a href="https://geodesy.noaa.gov/TOOLS/Htdp/Htdp.shtml" target="_blank" rel="noopener"><span class="rname">HTDP &mdash; Horizontal Time-Dependent Positioning</span><span class="rdesc">Transform positions between reference frames and epochs, accounting for crustal motion.</span></a></li>
+      <li><a href="https://vdatum.noaa.gov/welcome.html" target="_blank" rel="noopener"><span class="rname">VDatum</span><span class="rdesc">Transform elevations between tidal, orthometric (NAVD&nbsp;88) and ellipsoid datums, mainly in coastal areas.</span></a></li>
+      <li><a href="https://www.ngs.noaa.gov/datasheets/index.shtml" target="_blank" rel="noopener"><span class="rname">NGS Datasheets</span><span class="rdesc">Retrieve published datasheets for survey marks by PID, station name, county, radius and more.</span></a></li>
+      <li><a href="https://www.ngs.noaa.gov/NGSDataExplorer/" target="_blank" rel="noopener"><span class="rname">NGS Data Explorer</span><span class="rdesc">Map-based search of NGS geodetic control stations and their datasheets.</span></a></li>
+      <li><a href="https://geodesy.noaa.gov/CORS/" target="_blank" rel="noopener"><span class="rname">NOAA CORS Network (NCN)</span><span class="rdesc">The national CORS network: station information, published coordinates and RINEX data downloads.</span></a></li>
+      <li><a href="https://geodesy.noaa.gov/CORS_Map/" target="_blank" rel="noopener"><span class="rname">CORS Map</span><span class="rdesc">Interactive map of NOAA CORS Network stations.</span></a></li>
+      <li><a href="https://geodesy.noaa.gov/GEOID/" target="_blank" rel="noopener"><span class="rname">NGS Geoid Models</span><span class="rdesc">GEOID18 and GEOID2022 model information and downloads &mdash; the geoid heights behind NAVD&nbsp;88 and NAPGD2022 elevations.</span></a></li>
+    </ul>
+  </section>
+
+  <section class="rcard" aria-label="EPSG registry">
+    <h2>EPSG registry</h2>
+    <ul class="rlist">
+      <li><a href="https://epsg.org/" target="_blank" rel="noopener"><span class="rname">EPSG Geodetic Parameter Registry</span><span class="rdesc">The authoritative EPSG dataset from IOGP: look up any coordinate reference system, datum or transformation by code or name.</span></a></li>
+      <li><a href="https://epsg.io/" target="_blank" rel="noopener"><span class="rname">EPSG.io</span><span class="rdesc">Fast, searchable view of the EPSG registry with maps and coordinate conversion.</span></a></li>
+    </ul>
+  </section>
+
+  <section class="rcard" aria-label="About the datums">
+    <h2>About the datums</h2>
+    <ul class="rlist">
+      <li><a href="https://oceanservice.noaa.gov/geodesy/road-to-modernization.html" target="_blank" rel="noopener"><span class="rname">Modernizing the NSRS (NOAA)</span><span class="rdesc">Why NAD&nbsp;83 and NAVD&nbsp;88 are being replaced by NATRF2022 and NAPGD2022, and what is changing.</span></a></li>
+      <li><a href="https://beta.ngs.noaa.gov" target="_blank" rel="noopener"><span class="rname">NGS Beta &mdash; Modernized NSRS Tools</span><span class="rdesc">Preview the modernized NSRS products, including the SPCS2022 tools, the updated NCAT and the Data Delivery System.</span></a></li>
+    </ul>
+  </section>
+
+  <p class="credit">Zone Finder version 9. <a href="index.html">Zone Finder</a></p>
+</div>
+</body>
+</html>
