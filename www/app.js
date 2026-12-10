@@ -2,9 +2,13 @@
   const status0 = document.getElementById('status');
   status0.textContent = 'Loading zone and geoid data…';
   const load = f => fetch(f).then(r => { if(!r.ok) throw new Error(f); return r.json(); });
-  let ZONES, GEOIDS, G22, S22;
+  let ZONES, GEOIDS, G22, S22, SAF={}, LDP={}, MNC={}, OHC={};
   try{
     [ZONES, GEOIDS, G22, S22] = await Promise.all([load('data/zones.json'), load('data/geoid18.json'), load('data/geoid2022.json'), load('data/spcs2022.json')]);
+    try{ SAF=await load('data/txdot-saf.json'); }catch(_){ SAF={}; }
+    try{ LDP=await load('data/state-ldp.json'); }catch(_){ LDP={}; }
+    try{ MNC=await load('data/mn-county.json'); }catch(_){ MNC={}; }
+    try{ OHC=await load('data/oh-occs.json'); }catch(_){ OHC={}; }
   }catch(e){ status0.textContent = 'Couldn’t load the app data. Check your connection and reload.'; status0.classList.add('err'); return; }
   status0.textContent = '';
   ZONES.forEach(z => { z.bbox = bboxOf(z.geom); });
@@ -186,8 +190,74 @@
         const legal = z.proj.ftUS ? 'sft' : z.proj.ft ? 'ift' : 'm';
         if(legal!==cu().s && legal!=='m') add('Zone’s official unit', legal==='sft'?'US survey feet':'international feet');
         addFactorRows(add,P,lon,lat);
+        // TxDOT surface adjustment factor for the county (Texas only)
+        const C=countyAt(lon,lat), c=C&&C.state==='done'?C.c:null;
+        if(z.zone.startsWith('TX_')){
+          const s = c && c.st==='TX' ? SAF[c.n.replace(/ County$/,'').toLowerCase().replace(/\s/g,'')] : null;
+          if(s){
+            add('TxDOT surface adjustment factor', String(s.saf));
+            add('TxDOT SAF county', s.n+' Co. (zone '+s.z+')');
+            add('Surface northing (grid × SAF)', dist(n*s.saf)); add('Surface easting (grid × SAF)', dist(e*s.saf));
+            if(String(z.fips)!==s.z) add('Note','TxDOT lists this county in zone '+s.z+', not '+z.fips);
+          } else add('TxDOT surface adjustment factor', C&&C.state==='pending' ? 'waiting for county…' : 'county not available');
+        }
       }catch(_){}
+      renderStateLDP(add,z,lon,lat);
     }
+  }
+  // State / DOT low-distortion systems on NAD83(2011): Oregon OCRS, Iowa IaRCS, Wisconsin WISCRS, Indiana InGCS
+  const LDP_ST={OR:41,IA:19,WI:55,IN:18}, LDP_FULL={OCRS:'Oregon Coordinate Reference System (ODOT)',IaRCS:'Iowa Regional Coordinate System (Iowa DOT)',WISCRS:'Wisconsin Coordinate Reference System (WisDOT)',InGCS:'Indiana Geospatial Coordinate System (INDOT)',MnCCS:'Minnesota County Coordinate System (MnDOT)',OCCS:'Ohio County Coordinate System (ODOT)'};
+  function ldpFor(z,lon,lat){
+    const st=LDP_ST[z.zone.slice(0,2)]; if(!st) return null;
+    lookup22(lon,lat);
+    const L=hitCache.get(ptKey(lon,lat))||{state:'pending'};
+    if(L.state==='done'){
+      const h=L.zones.find(q=>q.t==='C' && Math.floor(q.c/10000)===st && LDP[q.c]);
+      if(h) return {e:LDP[h.c],how:'ngs'};
+    }
+    // offline: Wisconsin and Indiana systems are county-based, so the county name is enough
+    const C=countyAt(lon,lat);
+    if(C.state==='done' && (st===55||st===18)){
+      const cn=C.c.n.replace(/ County$/,'').toLowerCase().replace(/[^a-z]/g,'');
+      for(const c in LDP){ if(Math.floor(c/10000)!==st) continue;
+        const parts=LDP[c].n.replace(/^(WISCRS|InGCS) /,'').split(/ and |-/).map(s=>s.toLowerCase().replace(/[^a-z]/g,''));
+        if(parts.includes(cn)) return {e:LDP[c],how:'county'}; }
+    }
+    return {e:null,how:L.state};
+  }
+  function renderStateLDP(add,z,lon,lat){
+    let list=null, waiting='';
+    if(z.zone.startsWith('MN_') || z.zone.startsWith('OH_')){
+      // county-based systems chosen by county: Minnesota (MnDOT) and Ohio OCCS (ODOT)
+      const sys = z.zone.startsWith('MN_') ? 'MnCCS' : 'OCCS', tbl = sys==='MnCCS' ? MNC : OHC;
+      const C=countyAt(lon,lat);
+      if(C.state==='done'){ const k=C.c.n.replace(/ County$/,'').toLowerCase().replace(/[^a-z]/g,'');
+        list=(tbl[k]||[]).map(m=>({s:sys,n:m.n,e:m.e,p:m.p,g:m.g})); }
+      else waiting = C.state==='pending' ? 'looking up county…' : 'county unavailable offline';
+      if(list && list.length>1){
+        // split county: list the zone with the least distortion here first (most likely the zone covering this spot)
+        list.forEach(m=>{ try{ m.k=gridFactors(ll=>proj4(m.g,m.p,ll),lon,lat).k; }catch(_){ m.k=9; } });
+        list.sort((a,b)=>Math.abs(a.k-1)-Math.abs(b.k-1));
+        add('MnCCS note', C.c.n+' is split into '+list.length+' zones. The first one shown has the least distortion here and is most likely yours; confirm with MnDOT’s zone map.');
+      }
+    } else {
+      const r=ldpFor(z,lon,lat); if(!r) return;
+      if(r.e) list=[{s:r.e.s,n:r.e.n,e:r.e.e,p:r.e.p,g:'+proj=longlat +ellps=GRS80 +no_defs'}];
+      else waiting = r.how==='pending'?'looking up zone…':'zone unavailable offline';
+    }
+    if(!list || !list.length){ if(waiting) add('State DOT system', waiting); return; }
+    list.forEach(e=>{
+      const label = e.s==='MnCCS' ? 'MnCCS '+e.n : e.s;
+      add(label+' zone', ((e.s==='MnCCS'||e.s==='OCCS') ? e.n : e.n.replace(/^(WISCRS|InGCS|IaRCS|Oregon) /,'').replace(/ zone$/,''))+' — '+LDP_FULL[e.s]);
+      add(label+(e.s==='OCCS'?' source':' codes'), Object.entries(e.e).map(([c,u])=>(/^(ESRI|ODOT)/.test(c)?c:'EPSG '+c)+' ('+u+')').join(', '));
+      try{
+        const P=ll=>proj4(e.g, e.p, ll), [ee,nn]=P([lon,lat]);
+        add(label+' northing', dist(nn)); add(label+' easting', dist(ee));
+        const {k,R}=gridFactors(P,lon,lat);
+        add(label+' point scale factor', k.toFixed(8));
+        if(isFinite(hM)){ const cf=k*R/(R+hM); add(label+' combined factor', cf.toFixed(8)); add(label+' linear distortion', ((cf-1)*1e6>=0?'+':'')+fmt((cf-1)*1e6,1)+' ppm'); }
+      }catch(_){}
+    });
   }
 
   const NOTE83 = 'Zone outlines are generalized, and grid coordinates and heights come straight from the phone (WGS 84 treated as NAD83), so they are good to a few meters at best. The geoid grids are thinned from the NGS models and match them to a few centimeters. Not for setting control.';
@@ -267,7 +337,7 @@
         const ok=res.filter(x=>x.status==='fulfilled');
         if(!ok.length){ hitCache.set(key,{state:'failed'}); }
         else hitCache.set(key,{state:'done',zones:ok.flatMap(x=>x.value),partial:ok.length<res.length});
-        if(lastR && ptKey(lastR.lon,lastR.lat)===key && vmode==='napgd') renderH22(lastR.z,lastR.lon,lastR.lat);
+        if(lastR && ptKey(lastR.lon,lastR.lat)===key){ if(vmode==='napgd') renderH22(lastR.z,lastR.lon,lastR.lat); else renderCoords83(); }
       });
   }
 
@@ -451,7 +521,42 @@
     else document.querySelectorAll('.vt button').forEach(x=>x.setAttribute('aria-pressed', String(x.dataset.mode===vmode)));
   }));
 
+  // ---------- county (Esri USA Counties - Generalized, from Census Bureau sources) ----------
+  const CTY_URL='https://services.arcgis.com/P3ePLMYs2RVChkJx/ArcGIS/rest/services/USA_Counties_Generalized_Boundaries/FeatureServer/0/query';
+  const ctyByPt=new Map(); let ctyLoaded={};
+  try{ ctyLoaded=JSON.parse(localStorage.getItem('cty')||'{}'); Object.values(ctyLoaded).forEach(c=>c.bbox=bboxOf(c.geom)); }catch(_){ ctyLoaded={}; }
+  function saveCounties(){ try{ const o={}; Object.entries(ctyLoaded).slice(-40).forEach(([k,c])=>o[k]={n:c.n,st:c.st,fips:c.fips,geom:c.geom}); localStorage.setItem('cty',JSON.stringify(o)); }catch(_){} }
+  function countyAt(lon,lat){
+    const key=lon.toFixed(4)+','+lat.toFixed(4);
+    if(ctyByPt.has(key)) return ctyByPt.get(key);
+    // offline-friendly: a county outline already on the phone that contains the point
+    const local=Object.values(ctyLoaded).find(c=>inZone(c,lon,lat));
+    if(local){ const v={state:'done',c:local}; ctyByPt.set(key,v); return v; }
+    ctyByPt.set(key,{state:'pending'});
+    const p=new URLSearchParams({geometry:lon+','+lat,geometryType:'esriGeometryPoint',inSR:'4326',spatialRel:'esriSpatialRelIntersects',
+      outFields:'NAME,STATE_ABBR,FIPS',returnGeometry:'true',outSR:'4326',maxAllowableOffset:'0.002',geometryPrecision:'4',f:'json'});
+    const ctl=new AbortController(); const tm=setTimeout(()=>ctl.abort(),10000);
+    fetch(CTY_URL+'?'+p.toString(),{signal:ctl.signal})
+      .then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+      .then(j=>{ if(j.error) throw new Error('query');
+        const f=(j.features||[]).find(f=>f.geometry&&f.geometry.rings);
+        if(!f){ ctyByPt.set(key,{state:'none'}); return; }
+        const a=f.attributes, c={n:a.NAME,st:a.STATE_ABBR,fips:a.FIPS,geom:{type:'Polygon',coordinates:f.geometry.rings}};
+        c.bbox=bboxOf(c.geom); ctyLoaded[c.fips]=c; saveCounties();
+        ctyByPt.set(key,{state:'done',c}); })
+      .catch(()=>ctyByPt.set(key,{state:'failed'}))
+      .finally(()=>{ clearTimeout(tm); if(lastR && lastR.lon===lon && lastR.lat===lat) renderMode(); });
+    return ctyByPt.get(key);
+  }
+  function countyName(c){ return /\b(County|Parish|Borough|Census Area|Municipality|city|City)\b/.test(c.n) ? c.n : c.n+(c.st==='LA'?' Parish':c.st==='AK'?' Borough':' County'); }
+  function showCounty(lon,lat){
+    const C=countyAt(lon,lat), el=$('county');
+    el.textContent = C.state==='done' ? countyName(C.c)+', '+C.c.st : C.state==='pending' ? 'Looking up county…' : C.state==='failed' ? 'County unavailable offline' : '';
+    return C.state==='done' ? C.c : null;
+  }
+
   function drawMap(hi,lon,lat,sib,ctx){
+    const cty=showCounty(lon,lat);
     if(!Array.isArray(hi)) hi=[hi]; sib=sib||[];
     const svg=$('map'); const W=400,H=220,pad=14;
     const b=[180,90,-180,-90]; hi.forEach(q=>{b[0]=Math.min(b[0],q.bbox[0]);b[1]=Math.min(b[1],q.bbox[1]);b[2]=Math.max(b[2],q.bbox[2]);b[3]=Math.max(b[3],q.bbox[3]);}); b[0]=Math.min(b[0],lon); b[2]=Math.max(b[2],lon); b[1]=Math.min(b[1],lat); b[3]=Math.max(b[3],lat);
@@ -469,8 +574,16 @@
       others.map(o=>'<path d="'+path(o.geom)+'" fill="none" stroke="var(--other)" stroke-width="1"/>').join('') +
       sibs.map(o=>'<path d="'+path(o.geom)+'" fill="none" fill-rule="evenodd" stroke="var(--zone)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="4 3"/>').join('') +
       hi.map(q=>'<path d="'+path(q.geom)+'" fill="var(--zone-fill)" fill-rule="evenodd" stroke="var(--zone)" stroke-width="2" stroke-linejoin="round"/>').join('') +
+      (cty ? '<path d="'+path(cty.geom)+'" fill="var(--county-fill)" fill-rule="evenodd" stroke="var(--county)" stroke-width="1.5" stroke-dasharray="5 2" stroke-linejoin="round"/>' : '') +
       '<circle cx="'+X(lon).toFixed(1)+'" cy="'+Y(lat).toFixed(1)+'" r="9" fill="var(--signal)" fill-opacity=".35"/>' +
-      '<circle cx="'+X(lon).toFixed(1)+'" cy="'+Y(lat).toFixed(1)+'" r="4.5" fill="var(--signal)" stroke="var(--ink)" stroke-width="1.5"/>';
+      '<circle cx="'+X(lon).toFixed(1)+'" cy="'+Y(lat).toFixed(1)+'" r="4.5" fill="var(--signal)" stroke="var(--ink)" stroke-width="1.5"/>' +
+      (cty ? countyLabel(cty,X,Y,lon,lat) : '');
+  }
+  function countyLabel(c,X,Y,lon,lat){
+    // label just beside the point, flipped to stay inside the 400 x 220 map
+    const px=X(lon), py=Y(lat), txt=countyName(c).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    const right = px < 240, x = right ? px+12 : px-12, y = py < 30 ? py+18 : py-10;
+    return '<text x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" text-anchor="'+(right?'start':'end')+'" font-size="12" font-weight="600" fill="var(--county)" stroke="var(--paper)" stroke-width="3" paint-order="stroke">'+txt+'</text>';
   }
 
   async function copy(btn,text,code){
