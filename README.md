@@ -22,6 +22,7 @@ It runs two ways from this one repo:
 - Minnesota, NAD83 mode: the MnDOT county coordinate system for the county (87 counties, 94 zones), with coordinates, scale factor and combined factor. Split counties (Beltrami, Cass, Cook, Itasca, Lake of the Woods, St. Louis) list every zone, least distortion first. Definitions are the ESRI catalog's NAD_1983_HARN_Adj_MN entries, which use MnDOT's county-inflated ellipsoids (www/data/mn-county.json). The three North Shore oblique zones aren't included.
 - Ohio, NAD83 mode: the ODOT Ohio County Coordinate System (OCCS) zone for the county (88 zones), from the county table in ODOT's Location & Design Manual Vol. 4, Section 2102 (www/data/oh-occs.json). Every row was cross-checked against NGS's Ohio SPCS2022 zones. Two values differ from the printed manual or from NGS: Geauga's scale factor is printed as 1.00042 and is used as 1.000042 (matching NGS and the table's own distortion statistics); Lucas's longitude of origin is used as printed (E 276°21'), while NGS's SPCS2022 Lucas zone uses 276°27'. Confirm Lucas with ODOT before use.
 - EPSG code tables (horizontal, vertical and state DOT systems) list only the codes for the selected unit; a unit with no published code shows "not published".
+- Predictive search: after 3 characters and a short pause, the search box suggests U.S. addresses, streets, cities and counties from Photon (komoot's free OpenStreetMap geocoder, built for search-as-you-type; fair use only). Cities and counties resolve to their center point. Find without picking a suggestion still uses Nominatim, and lat/lon entries skip suggestions.
 - A disclaimer at the bottom of the results
 - Modernized mode, horizontal: SPCS2022 zone picker for your state (statewide, multizone and special-use zones), northing and easting in international feet and meters, convergence, point scale factor, and, with an ellipsoid height, height factor, combined factor and linear distortion
 - Vertical:
@@ -101,5 +102,5 @@ Then open http://localhost:8080. Location works on localhost in most browsers.
 - **proj4js** 2.9.0 (MIT license), in `www/vendor/`.
 - **Barlow fonts** (SIL Open Font License), in `www/fonts/`.
 - **County boundaries**: Esri USA Counties - Generalized (U.S. Census Bureau sources), queried live.
-- **Geocoding**: © OpenStreetMap contributors, via Nominatim.
+- **Geocoding**: © OpenStreetMap contributors, via Nominatim (search) and Photon by komoot (suggestions).
 - **Android wrapper**: Capacitor 8.6.2.

@@ -631,8 +631,76 @@
                 'Place search failed. Enter coordinates like 32.7767, -96.7970.', true);
     }finally{ btn.disabled=false; }
   }
-  $('find').addEventListener('click', find);
-  $('q').addEventListener('keydown', e => { if(e.key==='Enter'){ e.preventDefault(); find(); } });
+  // ---------- predictive search (Photon by komoot, OpenStreetMap data; built for search-as-you-type) ----------
+  const ST={Alabama:'AL',Alaska:'AK',Arizona:'AZ',Arkansas:'AR',California:'CA',Colorado:'CO',Connecticut:'CT',Delaware:'DE','District of Columbia':'DC',Florida:'FL',Georgia:'GA',Hawaii:'HI',Idaho:'ID',Illinois:'IL',Indiana:'IN',Iowa:'IA',Kansas:'KS',Kentucky:'KY',Louisiana:'LA',Maine:'ME',Maryland:'MD',Massachusetts:'MA',Michigan:'MI',Minnesota:'MN',Mississippi:'MS',Missouri:'MO',Montana:'MT',Nebraska:'NE',Nevada:'NV','New Hampshire':'NH','New Jersey':'NJ','New Mexico':'NM','New York':'NY','North Carolina':'NC','North Dakota':'ND',Ohio:'OH',Oklahoma:'OK',Oregon:'OR',Pennsylvania:'PA','Rhode Island':'RI','South Carolina':'SC','South Dakota':'SD',Tennessee:'TN',Texas:'TX',Utah:'UT',Vermont:'VT',Virginia:'VA',Washington:'WA','West Virginia':'WV',Wisconsin:'WI',Wyoming:'WY','Puerto Rico':'PR','United States Virgin Islands':'VI'};
+  const KIND={house:'Address',street:'Street',city:'City',locality:'Place',district:'Area',county:'County',other:'Place'};
+  const qEl=$('q'), list=$('sugg');
+  let sugg=[], active=-1, sTimer=null, sCtl=null, lastQ='';
+  function sLabel(p){
+    const st=ST[p.state]||p.state||'', cc=(p.countrycode||'').toUpperCase();
+    const tail=[p.city&&p.type!=='city'?p.city:null, st, p.type==='house'?p.postcode:null].filter(Boolean).join(', ').replace(/, (\d{5})$/,' $1');
+    let main;
+    if(p.type==='house') main=[p.housenumber,p.street||p.name].filter(Boolean).join(' ');
+    else if(p.type==='county') main=/County|Parish|Borough/.test(p.name)?p.name:p.name+' County';
+    else main=p.name||p.street||'';
+    if(p.type==='house' && p.name && p.street && p.name!==p.street) main=p.name+', '+main;
+    return {main, sub: tail || (cc!=='US'?p.country:'')};
+  }
+  function closeSugg(){ list.hidden=true; list.textContent=''; active=-1; qEl.setAttribute('aria-expanded','false'); qEl.removeAttribute('aria-activedescendant'); }
+  function showSugg(){
+    list.textContent='';
+    if(!sugg.length){ closeSugg(); return; }
+    sugg.forEach((s,i)=>{
+      const li=document.createElement('li'); li.id='sg'+i; li.setAttribute('role','option'); li.setAttribute('aria-selected',String(i===active));
+      const m=document.createElement('span'); m.className='sm'; m.textContent=s.main;
+      const k=document.createElement('span'); k.className='sk'; k.textContent=s.kind;
+      const sub=document.createElement('span'); sub.className='ss'; sub.textContent=s.sub;
+      li.append(m,k,sub);
+      li.addEventListener('pointerdown',e=>{ e.preventDefault(); pick(i); });
+      list.appendChild(li);
+    });
+    list.hidden=false; qEl.setAttribute('aria-expanded','true');
+    if(active>=0) qEl.setAttribute('aria-activedescendant','sg'+active); else qEl.removeAttribute('aria-activedescendant');
+  }
+  function pick(i){
+    const s=sugg[i]; if(!s) return;
+    const label=s.main+(s.sub?', '+s.sub:'');
+    qEl.value=label; closeSugg();
+    setStatus('Found: '+label+(s.type!=='house'?' ('+s.kind.toLowerCase()+' center)':''));
+    render(s.lon,s.lat,label,s.type!=='house');
+  }
+  async function suggest(q){
+    if(sCtl) sCtl.abort(); sCtl=new AbortController();
+    const p=new URLSearchParams({q,limit:'8',lang:'en',bbox:'-180,17,-64,72'});
+    ['house','street','city','locality','district','county'].forEach(l=>p.append('layer',l));
+    if(lastR){ p.set('lat',lastR.lat.toFixed(3)); p.set('lon',lastR.lon.toFixed(3)); }
+    try{
+      const r=await fetch('https://photon.komoot.io/api/?'+p.toString(),{signal:sCtl.signal});
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      const j=await r.json(); if(qEl.value.trim()!==q) return;
+      const seen=new Set();
+      sugg=(j.features||[]).filter(f=>['US','PR','VI'].includes((f.properties.countrycode||'').toUpperCase()) && f.geometry && f.geometry.coordinates)
+        .map(f=>{ const p=f.properties, l=sLabel(p); return {...l, type:p.type, kind:KIND[p.type]||'Place', lon:f.geometry.coordinates[0], lat:f.geometry.coordinates[1]}; })
+        .filter(s=>{ const k=s.main+'|'+s.sub; if(seen.has(k)) return false; seen.add(k); return !!s.main; }).slice(0,6);
+      active=-1; showSugg();
+    }catch(e){ if(e.name!=='AbortError'){ sugg=[]; closeSugg(); } }
+  }
+  qEl.addEventListener('input',()=>{
+    const q=qEl.value.trim(); clearTimeout(sTimer);
+    if(q.length<3 || parseLatLon(q) || q===lastQ){ if(q.length<3||parseLatLon(q)){ sugg=[]; closeSugg(); } return; }
+    sTimer=setTimeout(()=>{ lastQ=q; suggest(q); },300);   // wait for a pause in typing: fair use of the free service
+  });
+  qEl.addEventListener('keydown', e => {
+    if(!list.hidden && sugg.length){
+      if(e.key==='ArrowDown'){ e.preventDefault(); active=(active+1)%sugg.length; showSugg(); return; }
+      if(e.key==='ArrowUp'){ e.preventDefault(); active=(active-1+sugg.length)%sugg.length; showSugg(); return; }
+      if(e.key==='Escape'){ closeSugg(); return; }
+      if(e.key==='Enter' && active>=0){ e.preventDefault(); pick(active); return; }
+    }
+    if(e.key==='Enter'){ e.preventDefault(); closeSugg(); find(); }
+  });
+  qEl.addEventListener('blur',()=>setTimeout(closeSugg,150));
+  $('find').addEventListener('click', ()=>{ closeSugg(); find(); });
 })();
 
 if('serviceWorker' in navigator && location.protocol==='https:' && location.hostname!=='localhost'){

@@ -1,5 +1,5 @@
 // Offline cache for the app shell and data. Bump VERSION when you change any file.
-const VERSION = 'zone-finder-v14';
+const VERSION = 'zone-finder-v15';
 const FILES = [
   './', 'index.html', 'resources.html', 'styles.css', 'app.js', 'manifest.webmanifest',
   'vendor/proj4.js',
@@ -17,7 +17,7 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  if (url.origin !== location.origin) return; // geocoder and NGS requests go straight to the network
+  if (url.origin !== location.origin) return; // geocoder, suggestion and NGS requests go straight to the network
   const shell = e.request.mode === 'navigate' || /\.(html|js|css|webmanifest)$/.test(url.pathname) || url.pathname.endsWith('/');
   if (shell) {
     // app code: network first so updates show up right away, cache when offline

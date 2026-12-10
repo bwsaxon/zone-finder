@@ -22,7 +22,10 @@
   <div class="status" id="status" role="status" aria-live="polite"></div>
 
   <div class="search">
-    <input id="q" type="text" inputmode="search" autocomplete="off" placeholder="Address, city, or lat, lon" aria-label="Address, city, or latitude and longitude">
+    <div class="combo">
+      <input id="q" type="text" inputmode="search" autocomplete="off" placeholder="Address, city, county, or lat, lon" aria-label="Address, city, county, or latitude and longitude" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sugg">
+      <ul id="sugg" class="sugg" role="listbox" aria-label="Suggestions" hidden></ul>
+    </div>
     <button class="btn-find" id="find" type="button">Find</button>
   </div>
 
@@ -73,7 +76,7 @@
     <p class="note" id="note"></p>
     <p class="note disclaimer"><strong>Disclaimer:</strong> Zone Finder is a field reference tool provided as is, without warranty of any kind. Results depend on phone GPS, generalized zone outlines, thinned geoid grids, a third-party geocoder and NGS beta products that may change, and may contain errors. They are not a substitute for a licensed surveyor’s judgment or for official NGS tools such as NCAT and VDatum, and must not be used for boundary determination, setting control, construction layout, legal descriptions or any other work requiring survey-grade accuracy. Verify all values against authoritative sources before use. You use this app at your own risk.</p>
   </section>
-  <p class="credit">Zone Finder version 14. <a href="resources.html">Resources</a> · Address search © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p>
+  <p class="credit">Zone Finder version 15. <a href="resources.html">Resources</a> · Address search by Photon and Nominatim, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p>
 </div>
 
 <script src="vendor/proj4.js"></script>
