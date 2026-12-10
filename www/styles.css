@@ -125,3 +125,4 @@ td.code{text-align:right}
 .county-line{display:flex;align-items:center;gap:6px;margin-top:2px}
 .swatch{display:inline-block;width:14px;height:0;border-top:2px dashed var(--county)}
 #county{color:var(--ink);font-weight:500}
+td.code.none{color:var(--ink-soft);font-size:.88rem}

@@ -75,20 +75,27 @@
 
   // ---------- rendering ----------
   const fmt = (n,d) => n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
-  function epsgRows(z){
-    const rows=[];
+  const UKEY={sft:'ftUS',ift:'ft',m:'m'}, UNAME={sft:'US survey ft',ift:'Intl ft',m:'meters'};
+  function epsgRows(z,u){
     const isHI = z.zone.startsWith('HI_');
-    const cur = isHI ? (z.pa11||{}) : (z.n11||{});
+    const cur = isHI ? (z.pa11||{}) : (z.n11||{}), k=UKEY[u];
     const curLabel = isHI ? 'NAD83(PA11)' : 'NAD83(2011)';
-    const footKey = o => o.ftUS ? 'ftUS' : (o.ft ? 'ft' : null);
-    const unitName = k => k==='ftUS' ? 'US survey ft' : k==='ft' ? 'Intl ft' : 'meters';
-    const fk = footKey(cur), fk0 = footKey(z.n83);
-    if(fk) rows.push([curLabel+', '+unitName(fk), cur[fk], true]);
-    if(cur.m) rows.push([curLabel+', meters', cur.m, !fk]);
-    if(fk0) rows.push(['NAD83, '+unitName(fk0), z.n83[fk0]]);
-    if(z.n83.ft && z.n83.ftUS) rows.push(['NAD83, Intl ft', z.n83.ft]);
-    if(z.n83.m) rows.push(['NAD83, meters', z.n83.m]);
-    return rows;
+    return [[curLabel+', '+UNAME[u], cur[k]||null, true], ['NAD83, '+UNAME[u], z.n83[k]||null]];
+  }
+  // a table of EPSG codes (tap to copy); a missing code shows as not published
+  function codeTable(id,rows){
+    const tb=$(id).tBodies[0]; tb.textContent='';
+    rows.forEach(([lab,code,rec]) => {
+      const tr=document.createElement('tr'); if(rec) tr.className='rec';
+      const th=document.createElement('th'); th.textContent=lab; th.scope='row';
+      const td=document.createElement('td'); td.className='code';
+      if(code){
+        const b=document.createElement('button'); b.type='button'; b.className='copy'; b.textContent=code;
+        b.setAttribute('aria-label','Copy EPSG '+code); b.addEventListener('click',()=>copy(b,'EPSG:'+code,code));
+        td.appendChild(b);
+      } else { td.textContent='not published'; td.classList.add('none'); }
+      tr.append(th,td); tb.appendChild(tr);
+    });
   }
   function render(lon,lat,label,approx){
     const r = locate(lon,lat);
@@ -104,17 +111,6 @@
     else if(r.neighbor && r.neighbor.d < 8) msg = 'Close to the '+r.neighbor.z.name+' zone line (about '+fmt(r.neighbor.d,1)+' km). Zone lines follow county boundaries, so confirm the county before using this zone.';
     if(approx) msg = (msg? msg+' ' : '') + 'The location came from a place search and may be approximate.';
     w.hidden=!msg; w.textContent=msg;
-
-    const tb=$('codes').tBodies[0]; tb.textContent='';
-    epsgRows(z).forEach(([lab,code,rec]) => {
-      const tr=document.createElement('tr'); if(rec) tr.className='rec';
-      const th=document.createElement('th'); th.textContent=lab; th.scope='row';
-      const td=document.createElement('td'); td.className='code';
-      const b=document.createElement('button'); b.type='button'; b.className='copy'; b.textContent=code;
-      b.setAttribute('aria-label','Copy EPSG '+code);
-      b.addEventListener('click',()=>copy(b,'EPSG:'+code,code));
-      td.appendChild(b); tr.append(th,td); tb.appendChild(tr);
-    });
 
     lastR={z,lon,lat,inside:r.inside};
     hEllSet(hM); // relabel the height box for this mode
@@ -179,6 +175,7 @@
   }
   function renderCoords83(){
     const {z,lon,lat,inside}=lastR;
+    codeTable('codes', epsgRows(z, unitKey()));
     const dl=$('coords'); dl.textContent='';
     const add=(k,v)=>{const dt=document.createElement('dt');dt.textContent=k;const dd=document.createElement('dd');dd.textContent=v;dl.append(dt,dd);};
     add('Latitude', fmt(lat,6)+'°'); add('Longitude', fmt(lon,6)+'°');
@@ -249,7 +246,9 @@
     list.forEach(e=>{
       const label = e.s==='MnCCS' ? 'MnCCS '+e.n : e.s;
       add(label+' zone', ((e.s==='MnCCS'||e.s==='OCCS') ? e.n : e.n.replace(/^(WISCRS|InGCS|IaRCS|Oregon) /,'').replace(/ zone$/,''))+' — '+LDP_FULL[e.s]);
-      add(label+(e.s==='OCCS'?' source':' codes'), Object.entries(e.e).map(([c,u])=>(/^(ESRI|ODOT)/.test(c)?c:'EPSG '+c)+' ('+u+')').join(', '));
+      if(e.s==='OCCS') add('OCCS source', 'ODOT L&D Manual Vol. 4, Sec. 2102');
+      else { const u=unitKey(), cs=Object.entries(e.e).filter(([c,x])=>x===u).map(([c])=>/^ESRI/.test(c)?c:'EPSG '+c);
+        add(label+' code, '+UNAME[u], cs.length ? cs.join(', ') : 'not published'); }
       try{
         const P=ll=>proj4(e.g, e.p, ll), [ee,nn]=P([lon,lat]);
         add(label+' northing', dist(nn)); add(label+' easting', dist(ee));
@@ -483,23 +482,13 @@
     const g = isAK ? GEOIDS.find(x=>x.name.includes('Alaska')) :
       (lat<21 ? GEOIDS.find(x=>x.name.includes('PR')) : GEOIDS.find(x=>x.name==='GEOID18'));
     const N = g ? geoidAt(g,lon,lat) : null;
-    const cur = z.n11 || {};
-    const foot = cur.ftUS ? 'ftUS' : (cur.ft ? 'ft' : (z.n83.ftUS ? 'ftUS' : 'ft'));
     const model = isAK ? 'GEOID12B' : 'GEOID18';
     $('vinfo').textContent = 'NAVD88, using '+model+' to convert GNSS ellipsoid heights.';
-    const rows=[];
-    rows.push(['NAVD88 height, '+(foot==='ft'?'Intl ft':'US survey ft'), foot==='ft'?8228:6360, true]);
-    rows.push(['NAVD88 height, meters', 5703]);
-    (z.cmp||[]).forEach(c=>rows.push([c.h+' grid ('+(c.hu==='m'?'m':c.hu==='ftUS'?'sft':'ift')+') + NAVD88 height', c.code]));
-    rows.push(['NAD83(2011) lat/lon + NAVD88', 6349]);
-    rows.forEach(([lab,code,rec])=>{
-      const tr=document.createElement('tr'); if(rec) tr.className='rec';
-      const th=document.createElement('th'); th.textContent=lab; th.scope='row';
-      const td=document.createElement('td'); td.className='code';
-      const b=document.createElement('button'); b.type='button'; b.className='copy'; b.textContent=code;
-      b.setAttribute('aria-label','Copy EPSG '+code); b.addEventListener('click',()=>copy(b,'EPSG:'+code,code));
-      td.appendChild(b); tr.append(th,td); tb.appendChild(tr);
-    });
+    const u=unitKey(), hk=UKEY[u];
+    const rows=[['NAVD88 height, '+UNAME[u], {sft:6360,m:5703,ift:8228}[u], true]];
+    (z.cmp||[]).filter(c=>c.hu===hk).forEach(c=>rows.push([c.h+' grid + NAVD88 height, '+UNAME[u], c.code]));
+    if(u==='m') rows.push(['NAD83(2011) lat/lon + NAVD88 height, meters', 6349]);
+    codeTable('vcodes', rows);
     $('vcalc').hidden=false;
     const add=(k,v)=>{const dt=document.createElement('dt');dt.textContent=k;const dd=document.createElement('dd');dd.textContent=v;vg.append(dt,dd);};
     if(N===null){ add('Geoid height (N)','outside '+model+' grid'); vstate=null; }
